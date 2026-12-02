@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="es-CL">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Importar plan del entrenador — Bitácora de carrera</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>📋</text></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{--bg:#0F1115;--surface:#171A1F;--surface-2:#1D2127;--line:#262A31;--text:#F2F3EF;--text-dim:#8B9198;--accent:#FF5A3C;--mint:#45D3A5;--warn:#F2C94C;}
+  *{box-sizing:border-box;}
+  body{margin:0;background:var(--bg);color:var(--text);font-family:'IBM Plex Sans',-apple-system,sans-serif;line-height:1.5;padding-bottom:4rem;}
+  a{color:var(--accent);} h1,h2{font-family:'Oswald',sans-serif;margin:0;}
+  .wrap{max-width:980px;margin:0 auto;padding:0 1.5rem;}
+  .hero{padding:3rem 0 1.5rem;border-bottom:1px solid var(--line);}
+  .kicker{color:var(--text-dim);font-size:.95rem;margin:0 0 .6rem;} .kicker a{color:var(--text-dim);text-decoration:none;border-bottom:1px solid var(--line);}
+  .heroTitle{font-size:clamp(2rem,7vw,3.4rem);font-weight:700;line-height:1.05;} .heroTitle span{color:var(--accent);}
+  .sub{color:var(--text-dim);max-width:62ch;margin:.7rem 0 0;}
+  .card{border:1px solid var(--line);background:var(--surface);padding:1.2rem 1.3rem;margin-top:1.2rem;}
+  .btn{font-family:inherit;cursor:pointer;background:transparent;border:1px solid var(--line);color:var(--text-dim);font-size:.92rem;padding:.5rem 1rem;border-radius:2px;}
+  .btn:hover{color:var(--text);border-color:#3a3f47;} .btn.primary{background:var(--accent);border-color:var(--accent);color:var(--bg);font-weight:600;}
+  .btn:disabled{opacity:.4;cursor:not-allowed;}
+  input[type=number],input[type=file]{background:var(--bg);border:1px solid var(--line);color:var(--text);font-family:inherit;padding:.45rem .6rem;border-radius:2px;max-width:100%;}
+  .row{display:flex;gap:1rem;flex-wrap:wrap;align-items:flex-end;} .field{display:flex;flex-direction:column;gap:.3rem;font-size:.82rem;color:var(--text-dim);}
+  table{width:100%;border-collapse:collapse;font-size:.88rem;} th,td{text-align:left;padding:.45rem .6rem;border-bottom:1px solid var(--line);vertical-align:top;}
+  th{color:var(--text-dim);font-weight:500;font-size:.78rem;} .tableWrap{overflow-x:auto;border:1px solid var(--line);margin-top:.8rem;}
+  .msg{margin-top:.8rem;font-size:.9rem;} .warn{color:var(--warn);} .ok{color:var(--mint);}
+  ol{padding-left:1.2rem;margin:.4rem 0;} li{margin:.3rem 0;}
+  .muted{color:var(--text-dim);}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="hero">
+    <p class="kicker"><a href="index.html">← Bitácora de carrera de Tomás</a></p>
+    <h1 class="heroTitle">Importar <span>plan</span></h1>
+    <p class="sub">Sube el Excel que te manda el entrenador y esta página lo convierte en <code>plan.csv</code> y <code>ritmos.csv</code> para la bitácora. El archivo no sale de tu navegador.</p>
+  </header>
+
+  <section class="card">
+    <div class="row">
+      <label class="field">Excel del entrenador (.xlsx)<input type="file" id="file" accept=".xlsx,.xls"></label>
+      <label class="field">Año de la primera fecha con mes<input type="number" id="year" min="2020" max="2100" style="width:7rem"></label>
+      <label class="field" style="flex-direction:row;align-items:center;gap:.5rem;color:var(--text)"><input type="checkbox" id="merge" checked> Conservar semanas anteriores de <code>data/plan.csv</code></label>
+    </div>
+    <p class="msg muted" id="status">Elige el archivo para empezar.</p>
+    <div id="warns" class="msg warn"></div>
+  </section>
+
+  <section class="card" id="resultCard" hidden>
+    <h2 style="font-size:1.3rem">Vista previa</h2>
+    <div class="tableWrap"><table><thead><tr><th>Fecha</th><th>Día</th><th>Tipo</th><th>Plan</th></tr></thead><tbody id="prev"></tbody></table></div>
+    <div class="row" style="margin-top:1rem">
+      <button class="btn primary" id="dlPlan">Descargar plan.csv</button>
+      <button class="btn" id="dlRit">Descargar ritmos.csv</button>
+    </div>
+    <p class="msg muted">Sube los archivos descargados a la carpeta <code>data/</code> del repo, reemplazando los anteriores, y recarga la bitácora con Ctrl+Shift+R.</p>
+  </section>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script>
+/* Convierte el Excel del entrenador (calendario mensual + hoja Ritmos) en filas de plan. */
+function parsePlanWorkbook(XLSX, wb, startYear){
+  var MONTHS={ene:1,feb:2,mar:3,abr:4,may:5,jun:6,jul:7,ago:8,sep:9,set:9,oct:10,nov:11,dic:12};
+  var DAYS=["domingo","lunes","martes","miércoles","jueves","viernes","sábado"];
+  var warnings=[], out={}, ritmos=[];
+  function cell(ws,r,c){ var x=ws[XLSX.utils.encode_cell({r:r,c:c})]; if(!x||x.v===undefined||x.v===null) return ""; return String(x.v).trim(); }
+  function lastRow(ws){ return ws["!ref"]?XLSX.utils.decode_range(ws["!ref"]).e.r:0; }
+  function iso(d){ var m=d.getUTCMonth()+1, dd=d.getUTCDate(); return d.getUTCFullYear()+"-"+(m<10?"0":"")+m+"-"+(dd<10?"0":"")+dd; }
+  function norm(s){ return s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,""); }
+  function monthOf(label){ var m=norm(label).match(/de\s+([a-z]+)/); if(!m) return null; return MONTHS[m[1].slice(0,3)]||null; }
+  function classify(text){
+    var t=norm(text);
+    if(/bici|ciclismo/.test(t)) return "Bici";
+    if(/ejercicios kine|\bpf\b|fuerza|gimnasio/.test(t)) return "Fuerza";
+    if(/elongaci|movilidad|yoga|pilates/.test(t)) return "Movilidad";
+    if(/descanso|libre/.test(t)) return "Descanso";
+    if(/fondo|fondito|\bkm\b|\d+\s*x\s*\d+|trote|carrera|tempo|rodaje|series|recovery|regenerativo/.test(t)) return "Carrera";
+    return "Otro";
+  }
+  var prevMonth=null, year=startYear;
+  wb.SheetNames.forEach(function(name){
+    var ws=wb.Sheets[name], n=lastRow(ws), blocks=[];
+    for(var r=0;r<=n;r++){ if(cell(ws,r+1,1)==="PLAN" && cell(ws,r,1)!=="") blocks.push(r); }
+    if(!blocks.length) return;
+    var labels=[];
+    blocks.forEach(function(d){ for(var k=0;k<7;k++) labels.push({row:d,col:1+2*k,text:cell(ws,d,1+2*k)}); });
+    var first=-1; for(var i=0;i<labels.length;i++){ if(monthOf(labels[i].text)){ first=i; break; } }
+    if(first<0){ warnings.push("Hoja «"+name+"»: no encontré una fecha con mes (ej. «1 de dic.»); la omití."); return; }
+    var m0=monthOf(labels[first].text), d0=parseInt(labels[first].text,10);
+    if(prevMonth!==null && m0<prevMonth) year++;
+    prevMonth=m0;
+    var start=new Date(Date.UTC(year,m0-1,d0)); start.setUTCDate(start.getUTCDate()-first);
+    labels.forEach(function(L,idx){
+      var date=new Date(start.getTime()); date.setUTCDate(date.getUTCDate()+idx);
+      var bi=Math.floor(idx/7), nextRow=bi+1<blocks.length?blocks[bi+1]:n+1;
+      var segs=[];
+      for(var r=L.row+2;r<nextRow;r++){
+        var p=cell(ws,r,L.col), q=cell(ws,r,L.col+1);
+        if(p===""&&q==="") continue;
+        var startsNew = segs.length===0 || (q!=="" && segs[segs.length-1].rit!=="") || /^\d+\s*x\s*\d+/i.test(p) || /^pausa/i.test(p);
+        if(startsNew){ segs.push({t:p,rit:q}); }
+        else { var s=segs[segs.length-1]; if(p) s.t=(s.t+" "+p).trim(); if(q) s.rit=q; }
+      }
+      if(!segs.length) return;
+      var desc=segs.map(function(s){ return s.t.replace(/\s+/g," ").trim()+(s.rit?" @ "+s.rit.replace(/\.$/,""):""); }).join(" / ");
+      var all=segs.map(function(s){return s.t;}).join(" ");
+      var codes=[]; segs.forEach(function(s){ var c=s.rit.replace(/\.$/,""); if(c&&codes.indexOf(c)<0) codes.push(c); });
+      var dm=all.match(/(\d+)\s*(?:´|'|’|min)/i), km=all.match(/(\d+(?:[.,]\d+)?)\s*km/i);
+      var tipo=classify(all);
+      var f=iso(date);
+      out[f]={fecha:f,dia:DAYS[date.getUTCDay()],tipo:tipo,descripcion:desc,ritmo:codes.join(", "),
+              duracion_min:dm?dm[1]:"",distancia_km:km?km[1].replace(",","."):""};
+      if(L.text && monthOf(L.text) && idx!==first){ var mm=monthOf(L.text), dd=parseInt(L.text,10);
+        if(mm!==date.getUTCMonth()+1||dd!==date.getUTCDate()) warnings.push("Hoja «"+name+"»: la fecha «"+L.text+"» no coincide con la secuencia ("+f+").");
+      }
+    });
+  });
+  // hoja Ritmos
+  var names={RG:"Regenerativo",R1:"Capacidad aeróbica",R2:"Potencia aeróbica",TEMPO:"Tempo (ritmo 42k)",R3:"Umbral anaeróbico",CV:"Critical Velocity",VAM:"Velocidad aeróbica máxima"};
+  wb.SheetNames.forEach(function(name){
+    if(!/ritmo/i.test(name)) return; var ws=wb.Sheets[name], n=lastRow(ws);
+    for(var r=0;r<=n;r++){
+      var b=cell(ws,r,1), m=b.match(/^(RG|R1|R2|Tempo|R3|CV|VAM)\b/i); if(!m) continue;
+      var code=m[1].toUpperCase()==="TEMPO"?"Tempo":m[1].toUpperCase();
+      var pace=cell(ws,r,3).replace(/\.$/,""), pul=/^pulso/i.test(cell(ws,r+1,1))?cell(ws,r+1,2):"";
+      var pm=pul.match(/(\d+)\s*-\s*(\d+)/);
+      ritmos.push({codigo:code,nombre:names[m[1].toUpperCase()]||"",ritmo:pace.replace(/\s/g,""),pulso_min:pm?pm[1]:"",pulso_max:pm?pm[2]:""});
+    }
+  });
+  var rows=Object.keys(out).sort().map(function(k){return out[k];});
+  return {rows:rows,ritmos:ritmos,warnings:warnings};
+}
+function toCsv(cols,rows){
+  function q(v){ v=String(v==null?"":v); return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v; }
+  return cols.join(",")+"\n"+rows.map(function(r){ return cols.map(function(c){return q(r[c]);}).join(","); }).join("\n")+"\n";
+}
+
+(function(){
+"use strict";
+var PLAN_COLS=["fecha","dia","tipo","descripcion","ritmo","duracion_min","distancia_km"], RIT_COLS=["codigo","nombre","ritmo","pulso_min","pulso_max"];
+var current=null;
+function $(id){return document.getElementById(id);}
+function esc(s){return String(s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];});}
+$("year").value=new Date().getFullYear();
+function parseCsv(text){
+  var rows=[],row=[],f="",q=false;
+  for(var i=0;i<text.length;i++){ var c=text[i];
+    if(q){ if(c==='"'){ if(text[i+1]==='"'){f+='"';i++;} else q=false; } else f+=c; }
+    else if(c==='"') q=true; else if(c===",") {row.push(f);f="";}
+    else if(c==="\n"){row.push(f);rows.push(row);row=[];f="";} else if(c!=="\r") f+=c; }
+  if(f!==""||row.length){row.push(f);rows.push(row);}
+  var h=rows.shift()||[]; return rows.filter(function(r){return r.length>1;}).map(function(r){var o={};h.forEach(function(k,i){o[k]=r[i]||"";});return o;});
+}
+function download(name,text){
+  var a=document.createElement("a"); a.href=URL.createObjectURL(new Blob([text],{type:"text/csv;charset=utf-8"})); a.download=name; document.body.appendChild(a); a.click(); a.remove();
+}
+function process(){
+  var f=$("file").files[0]; if(!f) return;
+  if(typeof XLSX==="undefined"){ $("status").textContent="No se pudo cargar la librería de Excel (SheetJS). Revisa tu conexión."; return; }
+  var fr=new FileReader();
+  fr.onload=function(){
+    try{
+      var wb=XLSX.read(fr.result,{type:"array"});
+      var res=parsePlanWorkbook(XLSX,wb,parseInt($("year").value,10));
+      if(!res.rows.length){ $("status").textContent="No encontré días con plan en el archivo."; $("resultCard").hidden=true; return; }
+      var done=function(old){
+        var map={}; old.forEach(function(r){map[r.fecha]=r;}); res.rows.forEach(function(r){map[r.fecha]=r;});
+        var all=Object.keys(map).sort().map(function(k){return map[k];});
+        current={plan:toCsv(PLAN_COLS,all),rit:toCsv(RIT_COLS,res.ritmos)};
+        $("prev").innerHTML=all.map(function(r){return "<tr><td>"+esc(r.fecha)+"</td><td>"+esc(r.dia)+"</td><td>"+esc(r.tipo)+"</td><td>"+esc(r.descripcion)+"</td></tr>";}).join("");
+        $("status").innerHTML='<span class="ok">Listo:</span> '+res.rows.length+" días nuevos o actualizados, "+all.length+" en total, "+res.ritmos.length+" ritmos.";
+        $("warns").textContent=res.warnings.join(" "); $("resultCard").hidden=false;
+      };
+      if($("merge").checked){ fetch("data/plan.csv").then(function(r){return r.ok?r.text():"";}).then(function(t){done(t?parseCsv(t):[]);}).catch(function(){done([]);}); }
+      else done([]);
+    }catch(e){ $("status").textContent="No pude leer el archivo: "+e.message; }
+  };
+  fr.readAsArrayBuffer(f);
+}
+$("file").addEventListener("change",process); $("year").addEventListener("change",process); $("merge").addEventListener("change",process);
+$("dlPlan").addEventListener("click",function(){ if(current) download("plan.csv",current.plan); });
+$("dlRit").addEventListener("click",function(){ if(current) download("ritmos.csv",current.rit); });
+})();
+</script>
+</body>
+</html>
