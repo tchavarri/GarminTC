@@ -1,0 +1,8 @@
+codigo,nombre,ritmo,pulso_min,pulso_max
+RG,Regenerativo,6:20-5:40,100,130
+R1,Capacidad aeróbica,5:40-5:10,130,150
+R2,Potencia aeróbica,5:10-5:00,150,160
+Tempo,Tempo (ritmo 42k),5:00-4:55,160,170
+R3,Umbral anaeróbico,4:45-4:40,170,180
+CV,Critical Velocity,4:25-4:20,,
+VAM,Velocidad aeróbica máxima,3:50-3:45,,
