@@ -88,3 +88,12 @@ Página aparte, enlazada desde el encabezado del dashboard (`https://tu-usuario.
 
 ## Fuerza y movilidad (`fuerza.html`)
 Página independiente (sin librerías externas) con un programa de 12 semanas en 3 fases (Activar, Fortalecer, Potenciar; descargas en semanas 4, 8 y 12): glúteo medio / TFL, isquios, core y movilidad. Incluye biblioteca de ejercicios, registro de dolor (0–10) con gráfico, km por semana y lista de videos propios. El avance se guarda en el navegador (localStorage); hay botón de respaldo. Se enlaza desde `index.html` y `calculadora.html`. Para cambiar ejercicios o dosis, edita los objetos `EX` y `SESS` dentro del script.
+
+Cada ejercicio tiene una ficha ilustrada (botón «Ver técnica ilustrada»): figura en posición inicial y final dibujada con SVG desde ángulos/objetivos de articulaciones (objeto `EX[...].pose`), texto de cómo se hace / punto clave / evita esto y búsqueda en YouTube. Para ajustar un dibujo, edita `pose` del ejercicio.
+
+## Plan del entrenador (`data/plan.csv`, `data/ritmos.csv`, `importar-plan.html`)
+- `plan.csv`: un día por fila (fecha, día, tipo, descripción, ritmo, duración, distancia). `ritmos.csv`: tabla de ritmos del entrenador (RG, R1, R2, Tempo, R3, CV, VAM) con ritmo y pulso.
+- La bitácora muestra «Plan del entrenador vs. realizado» por semana, cruzando cada día con tus actividades de Garmin (carrera, bici, fuerza), y una tabla de las últimas salidas de bici.
+- Para actualizarlo cuando el entrenador envíe un Excel nuevo: abre `importar-plan.html` (en GitHub Pages), sube el .xlsx, descarga `plan.csv` y `ritmos.csv`, y súbelos a la carpeta `data/` del repo. Por defecto conserva las semanas anteriores.
+
+Marcas «Hecho» del plan: se guardan en el navegador. Con el botón «Exportar marcas» se descarga `manual.csv` (una fecha por línea); si lo subes a `data/`, la bitácora lo lee en cualquier dispositivo. Lo guardado en el navegador manda sobre el archivo.
